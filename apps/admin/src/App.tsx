@@ -7,6 +7,11 @@ import { OptionsPage } from "./pages/OptionsPage";
 import { PurchasesPage } from "./pages/PurchasesPage";
 import { RecipesPage } from "./pages/RecipesPage";
 import { SalesPage } from "./pages/SalesPage";
+import { CashTab } from "./pages/sales/CashTab";
+import { ItemsTab } from "./pages/sales/ItemsTab";
+import { OverviewTab } from "./pages/sales/OverviewTab";
+import { StaffTab } from "./pages/sales/StaffTab";
+import { TimesTab } from "./pages/sales/TimesTab";
 import { ShopPage } from "./pages/ShopPage";
 import { SignInPage } from "./pages/SignInPage";
 import { StaffPage } from "./pages/StaffPage";
@@ -19,7 +24,13 @@ export function App() {
       <Route path="/sign-in" component={SignInPage} />
       <Route path="/" component={SignedIn}>
         <Route path="/" component={() => <Navigate href="/sales" />} />
-        <Route path="/sales" component={SalesPage} />
+        <Route path="/sales" component={SalesPage}>
+          <Route path="/" component={OverviewTab} />
+          <Route path="/items" component={ItemsTab} />
+          <Route path="/times" component={TimesTab} />
+          <Route path="/cash" component={CashTab} />
+          <Route path="/staff" component={StaffTab} />
+        </Route>
         <Route path="/purchases" component={PurchasesPage} />
         <Route path="/ingredients" component={IngredientsPage} />
         <Route path="/recipes" component={RecipesPage} />

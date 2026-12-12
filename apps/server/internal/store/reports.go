@@ -32,19 +32,13 @@ const TestOrderReason = "Test order"
 func (s *Store) SalesReport(ctx context.Context, orgID uuid.UUID, from, to time.Time, shopID *uuid.UUID) (api.SalesReport, error) {
 	rep := api.SalesReport{From: from.Format(dateLayout), To: to.Format(dateLayout),
 		Days: []api.DaySales{}, Hours: make([]api.HourSales, 24), Items: []api.ItemSales{},
-		Tills: []api.TillSales{}, Staff: []api.StaffSales{}, Closes: []api.DayClose{}, CashMovements: []api.CashMovement{}}
+		Tills: []api.TillSales{}, Staff: []api.StaffSales{}, Closes: []api.DayClose{}, CashMovements: []api.CashMovement{},
+		WeekHours: []api.WeekHourSales{}}
 	for h := range rep.Hours {
 		rep.Hours[h].Hour = h
 	}
-	if shopID != nil {
-		var ok bool
-		if err := s.pool.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM shops WHERE id = $1 AND org_id = $2)", *shopID, orgID).
-			Scan(&ok); err != nil {
-			return rep, err
-		}
-		if !ok {
-			return rep, &Problem{ErrNotFound, "There's no such shop."}
-		}
+	if err := s.checkShop(ctx, orgID, shopID); err != nil {
+		return rep, err
 	}
 	args := []any{orgID, rep.From, rep.To, shopID}
 
@@ -142,6 +136,52 @@ func (s *Store) SalesReport(ctx context.Context, orgID uuid.UUID, from, to time.
 		}
 		t.ProfitFils = costedSales - costedRefunds - t.CostFils
 
+		// Each day's profit, refunds counted on the day of the sale they
+		// refund, so the days add up to the totals.
+		rows, err = tx.Query(ctx, costedLines+` SELECT c.date::text,
+				COALESCE(SUM(c.line_total_fils - c.cost - COALESCE(r.amount, 0)) FILTER (WHERE c.cost IS NOT NULL), 0)::bigint,
+				COALESCE(SUM(c.line_total_fils) FILTER (WHERE c.cost IS NULL), 0)::bigint
+			FROM costed c
+			LEFT JOIN (SELECT rl.order_line_id, SUM(rl.amount_fils) AS amount FROM refund_lines rl
+				WHERE rl.order_line_id IN (SELECT id FROM costed) GROUP BY 1) r ON r.order_line_id = c.id
+			GROUP BY c.date`, args...)
+		if err != nil {
+			return err
+		}
+		byDate := make(map[string]*api.DaySales, len(rep.Days))
+		for i := range rep.Days {
+			byDate[rep.Days[i].Date] = &rep.Days[i]
+		}
+		for rows.Next() {
+			var date string
+			var profit, uncosted int64
+			if err := rows.Scan(&date, &profit, &uncosted); err != nil {
+				return err
+			}
+			if d := byDate[date]; d != nil {
+				d.ProfitFils, d.UncostedFils = profit, uncosted
+			}
+		}
+		if err := rows.Err(); err != nil {
+			return err
+		}
+
+		rows, err = tx.Query(ctx, `SELECT extract(isodow FROM d.date)::int, extract(hour FROM x.created_at AT TIME ZONE sh.timezone)::int,
+				COUNT(*), SUM(x.total_fils)::bigint
+			FROM orders x JOIN business_days d ON d.id = x.business_day_id JOIN shops sh ON sh.id = x.shop_id
+			WHERE `+inDays+` AND x.status = 'completed' GROUP BY 1, 2 ORDER BY 1, 2`, args...)
+		if err != nil {
+			return err
+		}
+		rep.WeekHours, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (api.WeekHourSales, error) {
+			var w api.WeekHourSales
+			err := r.Scan(&w.Weekday, &w.Hour, &w.Orders, &w.GrossFils)
+			return w, err
+		})
+		if err != nil {
+			return err
+		}
+
 		rows, err = tx.Query(ctx, `SELECT t.id, t.code, t.name, COALESCE(o.orders, 0), COALESCE(o.gross, 0), COALESCE(r.total, 0)
 			FROM terminals t
 			LEFT JOIN (SELECT x.terminal_id, COUNT(*) AS orders, SUM(x.total_fils)::bigint AS gross
@@ -165,17 +205,35 @@ func (s *Store) SalesReport(ctx context.Context, orgID uuid.UUID, from, to time.
 			return err
 		}
 
-		rows, err = tx.Query(ctx, `SELECT x.staff_id, (array_agg(x.staff_name ORDER BY x.created_at DESC))[1],
-				COUNT(*), SUM(x.total_fils)::bigint
-			FROM orders x JOIN business_days d ON d.id = x.business_day_id
-			WHERE `+inDays+` AND x.status = 'completed'
-			GROUP BY x.staff_id ORDER BY 4 DESC, 2`, args...)
+		// Each person: the orders they took, the refunds they gave and the
+		// orders they voided.
+		rows, err = tx.Query(ctx, `WITH acts AS (
+				SELECT x.staff_id AS id, x.staff_name AS name, x.created_at AS at,
+					1 AS orders, x.total_fils AS gross, 0 AS refunds, 0::bigint AS refunded, 0 AS voids, 0::bigint AS voided
+				FROM orders x JOIN business_days d ON d.id = x.business_day_id
+				WHERE `+inDays+` AND x.status = 'completed'
+				UNION ALL
+				SELECT x.staff_id, x.staff_name, x.created_at, 0, 0, 1, x.total_fils, 0, 0
+				FROM refunds x JOIN business_days d ON d.id = x.business_day_id
+				WHERE `+inDays+`
+				UNION ALL
+				SELECT x.voided_by, x.voided_by_name, COALESCE(x.voided_at, x.created_at), 0, 0, 0, 0, 1, x.total_fils
+				FROM orders x JOIN business_days d ON d.id = x.business_day_id
+				WHERE `+inDays+` AND x.status = 'voided' AND x.voided_by IS NOT NULL
+					AND x.void_reason IS DISTINCT FROM '`+TestOrderReason+`')
+			SELECT id, (array_agg(name ORDER BY at DESC) FILTER (WHERE name IS NOT NULL))[1],
+				SUM(orders)::int, SUM(gross)::bigint, SUM(refunds)::int, SUM(refunded)::bigint, SUM(voids)::int, SUM(voided)::bigint
+			FROM acts GROUP BY id ORDER BY 4 DESC, 2`, args...)
 		if err != nil {
 			return err
 		}
 		rep.Staff, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (api.StaffSales, error) {
 			var st api.StaffSales
-			err := r.Scan(&st.StaffId, &st.Name, &st.Orders, &st.GrossFils)
+			var name *string
+			err := r.Scan(&st.StaffId, &name, &st.Orders, &st.GrossFils, &st.Refunds, &st.RefundsFils, &st.Voids, &st.VoidsFils)
+			if name != nil {
+				st.Name = *name
+			}
 			return st, err
 		})
 		if err != nil {

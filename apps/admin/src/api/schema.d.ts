@@ -450,6 +450,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/reports/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What sold between two business dates, both included, item by item:
+         *     against the days before, what didn't sell, what sold together, and
+         *     the options chosen.
+         */
+        get: operations["getItemsReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/reports/usage": {
         parameters: {
             query?: never;
@@ -1092,6 +1113,20 @@ export interface components {
             closes: components["schemas"]["DayClose"][];
             /** @description Cash put into or taken out of the tills' drawers, latest first. */
             cashMovements: components["schemas"]["CashMovement"][];
+            /**
+             * @description Sales by weekday and hour of the clock, only where there were any.
+             *     The weekday is the business date's, so a sale after midnight counts
+             *     on the day the till had open.
+             */
+            weekHours: components["schemas"]["WeekHourSales"][];
+        };
+        WeekHourSales: {
+            /** @description 1 is Monday, 7 is Sunday. */
+            weekday: number;
+            hour: number;
+            orders: number;
+            /** Format: int64 */
+            grossFils: number;
         };
         SalesTotals: {
             /** @description Completed orders; voided ones aren't sales. */
@@ -1141,6 +1176,16 @@ export interface components {
             refundsFils: number;
             /** Format: int64 */
             netFils: number;
+            /**
+             * Format: int64
+             * @description As the totals' profit, for this day.
+             */
+            profitFils: number;
+            /**
+             * Format: int64
+             * @description Sales of items without a cost this day, left out of its profit.
+             */
+            uncostedFils: number;
         };
         HourSales: {
             hour: number;
@@ -1178,9 +1223,93 @@ export interface components {
             /** Format: uuid */
             staffId: string;
             name: string;
+            /** @description Completed orders this person took. */
             orders: number;
             /** Format: int64 */
             grossFils: number;
+            /** @description Refunds this person gave, whoever approved them. */
+            refunds: number;
+            /** Format: int64 */
+            refundsFils: number;
+            /** @description Orders this person voided, test orders left out. */
+            voids: number;
+            /** Format: int64 */
+            voidsFils: number;
+        };
+        /**
+         * @description What sold between two business dates, item by item. `beforeFrom` to
+         *     `beforeTo` are as many days just before, which the items are compared
+         *     with.
+         */
+        ItemsReport: {
+            from: components["schemas"]["LocalDate"];
+            to: components["schemas"]["LocalDate"];
+            beforeFrom: components["schemas"]["LocalDate"];
+            beforeTo: components["schemas"]["LocalDate"];
+            /** @description Completed orders. */
+            orders: number;
+            /** @description What sold, most taken first. */
+            items: components["schemas"]["ItemStats"][];
+            /** @description Items on the menu that didn't sell on these dates, in menu order. */
+            notSold: components["schemas"]["MenuItemRef"][];
+            /** @description Two items in the same order, the most often first; at most 20, each in 2 orders or more. */
+            pairs: components["schemas"]["ItemPair"][];
+            /** @description Options chosen, by group, the most chosen first. */
+            options: components["schemas"]["OptionSales"][];
+        };
+        ItemStats: {
+            itemId: string;
+            /** @description The name it last sold under. */
+            name: string;
+            /**
+             * Format: uuid
+             * @description Its category on today's menu; missing for an item no longer on it.
+             */
+            categoryId?: string;
+            /** @description The category's name, or empty. */
+            category: string;
+            /** @description The category's color, or empty. */
+            color: string;
+            qty: number;
+            /** @description Orders it was in. */
+            orders: number;
+            /** Format: int64 */
+            grossFils: number;
+            /**
+             * Format: int64
+             * @description What they cost; missing when the item had no cost for some of these sales.
+             */
+            costFils?: number;
+            /** @description How many sold in the days before, as long a stretch. */
+            qtyBefore: number;
+            /** Format: int64 */
+            grossBeforeFils: number;
+        };
+        MenuItemRef: {
+            /** Format: uuid */
+            itemId: string;
+            name: string;
+            category: string;
+            color: string;
+        };
+        ItemPair: {
+            a: string;
+            aName: string;
+            b: string;
+            bName: string;
+            /** @description Orders with both. */
+            orders: number;
+        };
+        OptionSales: {
+            group: string;
+            name: string;
+            /** @description Items sold with it. */
+            qty: number;
+            /**
+             * Format: int64
+             * @description What it added to their price.
+             */
+            extraFils: number;
         };
         DayClose: {
             /** Format: uuid */
@@ -2646,6 +2775,33 @@ export interface operations {
                 };
             };
             400: components["responses"]["Error"];
+        };
+    };
+    getItemsReport: {
+        parameters: {
+            query: {
+                from: components["schemas"]["LocalDate"];
+                to: components["schemas"]["LocalDate"];
+                /** @description One shop. Without it, every shop of the organization. */
+                shopId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemsReport"];
+                };
+            };
+            400: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     getUsage: {

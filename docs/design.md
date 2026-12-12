@@ -353,6 +353,60 @@ costs and makes, as you type.
 - An option's amounts may be below 0, and the hint says what that means:
   "No sugar" is -10 g of sugar.
 
+### Sales, in tabs (Phase 4)
+
+**Who and why.** The owner, at the end of a day or a week, in a shop that
+keeps its prices low on purpose: which items bring the money in, which to
+re-price, when two people are needed at the counter, what sells together,
+and who refunds and voids.
+
+**Layout.** Sales keeps its two zones and its slip; the wall gets tabs beside
+the title, drawn as the till's category tabs with an ink band: Overview,
+Items, Busy times, Cash, Staff and tills. Each tab has its own address
+(`/sales/items`), and the dates in the address carry over between tabs. The
+slip is the same on every tab, and says how the range compares with the
+days before ("5% more than 14 Oct to 12 Nov, when it was 44,493.00"); one
+day is compared with the same weekday a week before. Cash shows "1 short"
+on its tab, so a short count is seen from any tab.
+
+```
+┌ Sales  [Overview] Items  Busy times  Cash 1 short  Staff and tills ┬ slip ┐
+│ [Today] [Yesterday] [Last 7 days] … from–to                        │      │
+│ How each item does                                                 │      │
+│ ┌ Sells well, good margin ┐ ┃ Sells well, low margin ┐             │      │
+│ │ ■ Karak chai  534, 76%  │ ┃ ■ Lemon tea   584, 74% │             │      │
+│ ├ Sells less, good margin ┤ ├ Sells less, low margin ┤             │      │
+│ By category · What sold · Bought together · Options · Didn't sell  │      │
+└────────────────────────────────────────────────────────────────────┴──────┘
+```
+
+- **The memorable thing: the menu, sorted onto a board of four.** No
+  scatter plot: each quadrant is a paper panel listing the items by name
+  with their category swatch, how many sold and their margin. An item is
+  placed against the others in its category, as karak and biryani can't be
+  compared: selling well is at least 70% of the category's average number
+  sold (the usual menu rule), a good margin is the category's own margin
+  or better. So a shop with low margins everywhere still gets four useful
+  groups, with no target to set. "Sells well, low margin", where a small
+  price rise pays off most, carries the ink rule. Selling below cost is the
+  one chili notice, as a short count is.
+- **Busy times** is the one new chart: weekdays down, hours across, one hue
+  from light to dark in five steps of the chart's cardamom (`#cfe5d7`
+  `#9ccbaf` `#5faa82` `#1e7b57` `#155c41`, each about 12 points of
+  lightness from the next), no orders in the panel's pressed tile. Hours
+  start after the longest quiet stretch, so a shop open past midnight reads
+  6 am to 2 am. A cell is the average for that weekday, as a month has four
+  or five of each. One line above the grid names the busiest hour and, on
+  hover, the hour pointed at; the same numbers are a table one button away.
+- **Profit by day** is a switch on the day chart (Sales, Profit), one
+  series at a time, never two axes.
+- **What sold** sorts by any figure from its headings, and shows each item
+  against the days before ("+12%", "New").
+- **Bought together** names each pair and how often: "In 42% of the orders
+  with Parotta", counted on the one of the two in fewer orders.
+- Tables, not pies, for categories and options: a meter per row, as on
+  What sold.
+
 ## Not designed yet
 
 The Checks screen of Phase 0 is a diagnostic page, styled with the same tokens

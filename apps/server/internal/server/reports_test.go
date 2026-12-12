@@ -114,8 +114,8 @@ func TestSalesReport(t *testing.T) {
 	if code := c.do("GET", "/v1/admin/reports/orders?from=2026-10-01&to=2026-11-15", nil, &tooLong); code != 400 {
 		t.Errorf("more than 31 days: %d", code)
 	}
-	if len(rep.Days) != 2 || rep.Days[0] != (api.DaySales{Date: "2026-11-14", Orders: 3, GrossFils: 550, RefundsFils: 100, NetFils: 450}) ||
-		rep.Days[1] != (api.DaySales{Date: "2026-11-15", Orders: 1, GrossFils: 200, NetFils: 200}) {
+	if len(rep.Days) != 2 || rep.Days[0] != (api.DaySales{Date: "2026-11-14", Orders: 3, GrossFils: 550, RefundsFils: 100, NetFils: 450, UncostedFils: 550}) ||
+		rep.Days[1] != (api.DaySales{Date: "2026-11-15", Orders: 1, GrossFils: 200, NetFils: 200, UncostedFils: 200}) {
 		t.Errorf("days %+v", rep.Days)
 	}
 	// The sale after midnight counts on its business day, at its own hour.
@@ -132,9 +132,17 @@ func TestSalesReport(t *testing.T) {
 		rep.Tills[0].NetFils != 650 {
 		t.Errorf("tills %+v", rep.Tills)
 	}
-	if len(rep.Staff) != 2 || rep.Staff[0].Name != "Anil" || rep.Staff[0].Orders != 3 || rep.Staff[0].GrossFils != 600 ||
-		rep.Staff[1].Name != "Ravi" || rep.Staff[1].GrossFils != 150 {
+	// Ravi gave the refund and voided an order; the test order isn't counted.
+	if len(rep.Staff) != 2 || rep.Staff[0] != (api.StaffSales{StaffId: cashier.Id, Name: "Anil", Orders: 3, GrossFils: 600}) ||
+		rep.Staff[1] != (api.StaffSales{StaffId: manager.Id, Name: "Ravi", Orders: 1, GrossFils: 150, Refunds: 1, RefundsFils: 100,
+			Voids: 1, VoidsFils: 100}) {
 		t.Errorf("staff %+v", rep.Staff)
+	}
+	// Saturday 8 and 21, and the sale after midnight on Sunday's business day.
+	if len(rep.WeekHours) != 3 || rep.WeekHours[0] != (api.WeekHourSales{Weekday: 6, Hour: 8, Orders: 1, GrossFils: 300}) ||
+		rep.WeekHours[1] != (api.WeekHourSales{Weekday: 6, Hour: 21, Orders: 2, GrossFils: 250}) ||
+		rep.WeekHours[2] != (api.WeekHourSales{Weekday: 7, Hour: 0, Orders: 1, GrossFils: 200}) {
+		t.Errorf("week hours %+v", rep.WeekHours)
 	}
 	if len(rep.Closes) != 2 {
 		t.Fatalf("closes %+v", rep.Closes)
@@ -277,6 +285,21 @@ func TestProfit(t *testing.T) {
 	if rep.Totals.CostFils != 180 || rep.Totals.ProfitFils != 400-150-180 || rep.Totals.UncostedFils != 100 {
 		t.Errorf("totals %+v", rep.Totals)
 	}
+	if len(rep.Days) != 1 || rep.Days[0].ProfitFils != rep.Totals.ProfitFils || rep.Days[0].UncostedFils != 100 {
+		t.Errorf("the day's profit: %+v", rep.Days)
+	}
+	// Item by item, with the category of today's menu and the options chosen.
+	var items api.ItemsReport
+	c.do("GET", "/v1/admin/reports/items?from="+date+"&to="+date, nil, &items)
+	if len(items.Items) != 2 || items.Items[0].ItemId != karak.Id.String() || items.Items[0].Category != "Tea" ||
+		items.Items[0].Color != "#5F8A3A" || items.Items[0].CategoryId == nil || items.Items[0].Qty != 3 || items.Items[0].Orders != 2 ||
+		items.Items[0].CostFils == nil || *items.Items[0].CostFils != 180 ||
+		items.Items[1].ItemId != "parotta" || items.Items[1].Category != "" || items.Items[1].CategoryId != nil {
+		t.Errorf("items %+v", items.Items)
+	}
+	if len(items.Options) != 1 || items.Options[0] != (api.OptionSales{Group: "Extras", Name: "Extra milk", Qty: 2, ExtraFils: 100}) {
+		t.Errorf("options %+v", items.Options)
+	}
 	for _, it := range rep.Items {
 		switch it.ItemId {
 		case karak.Id.String():
@@ -372,5 +395,85 @@ func TestCashCarriedOver(t *testing.T) {
 		{Seq: 6, Type: api.EventTypeCashMovement, CashMovement: &zero}}}, &res, bearer(token)...)
 	if res.Rejected == nil || res.Rejected.Seq != 6 {
 		t.Errorf("a movement of nothing: %+v", res)
+	}
+}
+
+// The items report: against the day before, what didn't sell, and what
+// sold together in two orders or more.
+func TestItemsReport(t *testing.T) {
+	c, _, _ := newServer(t)
+	_, token, manager, _ := tillSetup(t, c)
+	till := newClient(t, c.ts)
+	line := func(item string, qty int) api.OrderLineEvent {
+		return api.OrderLineEvent{Id: uuid.New(), ItemId: item, Name: item, Qty: qty, UnitPriceFils: 100,
+			LineTotalFils: int64(qty) * 100, Modifiers: []api.OrderLineModifierEvent{}}
+	}
+	dubai, _ := time.LoadLocation("Asia/Dubai")
+	var events []api.Event
+	seq := int64(0)
+	add := func(ev api.Event) {
+		seq++
+		ev.Seq = seq
+		events = append(events, ev)
+	}
+	n := 0
+	for _, date := range []string{"2026-11-13", "2026-11-14"} {
+		d, _ := time.ParseInLocation("2006-01-02", date, dubai)
+		day := uuid.New()
+		add(api.Event{Type: api.EventTypeBusinessDay, BusinessDay: &api.BusinessDayEvent{Id: day, Date: date,
+			OpenedAt: d.Add(7 * time.Hour), OpenedBy: manager.Id, OpenedByName: "Ravi"}})
+		orders := [][]api.OrderLineEvent{{line("karak", 2)}}
+		if date == "2026-11-14" {
+			orders = [][]api.OrderLineEvent{{line("karak", 1), line("parotta", 1)},
+				{line("karak", 1), line("parotta", 2), line("tea", 1)}, {line("karak", 1)}}
+		}
+		for i, lines := range orders {
+			n++
+			var total int64
+			for _, l := range lines {
+				total += l.LineTotalFils
+			}
+			add(api.Event{Type: api.EventTypeOrder, Order: &api.OrderEvent{Id: uuid.New(), BusinessDayId: day, Number: i + 1,
+				Code: "T1-00" + itoa(int64(i+1)), CreatedAt: d.Add(time.Duration(8+i) * time.Hour), StaffId: manager.Id,
+				StaffName: "Ravi", TotalFils: total, PaymentMethod: api.Cash, TenderedFils: total, Lines: lines}})
+		}
+	}
+	var res api.EventResult
+	till.do("POST", "/v1/terminal/events", api.EventBatch{Events: events}, &res, bearer(token)...)
+	if len(res.Accepted) != len(events) {
+		t.Fatalf("events: %+v", res)
+	}
+
+	var rep api.ItemsReport
+	if code := c.do("GET", "/v1/admin/reports/items?from=2026-11-14&to=2026-11-14", nil, &rep); code != 200 {
+		t.Fatalf("report: %d", code)
+	}
+	if rep.BeforeFrom != "2026-11-13" || rep.BeforeTo != "2026-11-13" || rep.Orders != 3 {
+		t.Errorf("report %+v", rep)
+	}
+	// Karak and parotta took as much, and sold as many: by name.
+	if len(rep.Items) != 3 || rep.Items[0].ItemId != "karak" || rep.Items[0].Qty != 3 || rep.Items[0].Orders != 3 ||
+		rep.Items[0].QtyBefore != 2 || rep.Items[0].GrossBeforeFils != 200 ||
+		rep.Items[1].ItemId != "parotta" || rep.Items[1].Qty != 3 || rep.Items[1].Orders != 2 || rep.Items[2].ItemId != "tea" || rep.Items[2].QtyBefore != 0 {
+		t.Errorf("items %+v", rep.Items)
+	}
+	if len(rep.Pairs) != 1 || rep.Pairs[0] != (api.ItemPair{A: "karak", AName: "karak", B: "parotta", BName: "parotta", Orders: 2}) {
+		t.Errorf("pairs %+v", rep.Pairs)
+	}
+	// The menu's karak, sold under the demo menu's ID, didn't sell.
+	if len(rep.NotSold) != 1 || rep.NotSold[0].Name != "Karak chai" || rep.NotSold[0].Category != "Tea" {
+		t.Errorf("not sold %+v", rep.NotSold)
+	}
+	// Seven days run against the seven before.
+	c.do("GET", "/v1/admin/reports/items?from=2026-11-08&to=2026-11-14", nil, &rep)
+	if rep.BeforeFrom != "2026-11-01" || rep.BeforeTo != "2026-11-07" || rep.Orders != 4 || len(rep.Options) != 0 {
+		t.Errorf("a week %+v", rep)
+	}
+	var e api.Error
+	if code := c.do("GET", "/v1/admin/reports/items?from=2026-11-14&to=2026-11-13", nil, &e); code != 400 {
+		t.Errorf("backwards: %d", code)
+	}
+	if code := newClient(t, c.ts).do("GET", "/v1/admin/reports/items?from=2026-11-14&to=2026-11-14", nil, nil); code != 401 {
+		t.Errorf("signed out: %d", code)
 	}
 }

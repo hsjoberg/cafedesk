@@ -23,6 +23,19 @@ func (s *Server) GetSalesReport(w http.ResponseWriter, r *http.Request, params a
 	writeJSON(w, http.StatusOK, rep)
 }
 
+func (s *Server) GetItemsReport(w http.ResponseWriter, r *http.Request, params api.GetItemsReportParams) {
+	from, to, ok := reportRange(w, params.From, params.To)
+	if !ok {
+		return
+	}
+	rep, err := s.store.ItemsReport(r.Context(), user(r).OrgID, from, to, params.ShopId)
+	if err != nil {
+		s.writeStoreError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, rep)
+}
+
 func (s *Server) GetOrders(w http.ResponseWriter, r *http.Request, params api.GetOrdersParams) {
 	from, to, ok := reportRange(w, params.From, params.To)
 	if !ok {

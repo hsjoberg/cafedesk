@@ -57,7 +57,7 @@ func currentCost(t costTable, as string) string {
 // nothing). Item and option IDs are text in sales, as a till may have sold
 // from its demo menu: only IDs that are UUIDs are looked up.
 const costedLines = `WITH lines AS (
-	SELECT l.id, l.item_id, l.name, l.qty, l.line_total_fils, x.created_at,
+	SELECT l.id, l.order_id, l.item_id, l.name, l.qty, l.line_total_fils, x.created_at, d.date,
 		(SELECT c.cost_fils FROM item_costs c
 			WHERE c.item_id = (CASE WHEN l.item_id ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN l.item_id::uuid END)
 			AND c.effective_from <= x.created_at

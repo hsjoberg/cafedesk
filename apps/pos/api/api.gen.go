@@ -407,11 +407,17 @@ type DayClose struct {
 // DaySales defines model for DaySales.
 type DaySales struct {
 	// Date A date in the shop's own time, YYYY-MM-DD.
-	Date        LocalDate `json:"date"`
-	GrossFils   int64     `json:"grossFils"`
-	NetFils     int64     `json:"netFils"`
-	Orders      int       `json:"orders"`
-	RefundsFils int64     `json:"refundsFils"`
+	Date      LocalDate `json:"date"`
+	GrossFils int64     `json:"grossFils"`
+	NetFils   int64     `json:"netFils"`
+	Orders    int       `json:"orders"`
+
+	// ProfitFils As the totals' profit, for this day.
+	ProfitFils  int64 `json:"profitFils"`
+	RefundsFils int64 `json:"refundsFils"`
+
+	// UncostedFils Sales of items without a cost this day, left out of its profit.
+	UncostedFils int64 `json:"uncostedFils"`
 }
 
 // Error defines model for Error.
@@ -566,6 +572,17 @@ type ItemInput struct {
 	PriceFils        int64                `json:"priceFils"`
 }
 
+// ItemPair defines model for ItemPair.
+type ItemPair struct {
+	A     string `json:"a"`
+	AName string `json:"aName"`
+	B     string `json:"b"`
+	BName string `json:"bName"`
+
+	// Orders Orders with both.
+	Orders int `json:"orders"`
+}
+
 // ItemRecipe defines model for ItemRecipe.
 type ItemRecipe struct {
 	// CostFils What its recipe costs now; missing while an ingredient has no price.
@@ -589,6 +606,66 @@ type ItemSales struct {
 	Qty  int    `json:"qty"`
 }
 
+// ItemStats defines model for ItemStats.
+type ItemStats struct {
+	// Category The category's name, or empty.
+	Category string `json:"category"`
+
+	// CategoryId Its category on today's menu; missing for an item no longer on it.
+	CategoryId *openapi_types.UUID `json:"categoryId,omitempty"`
+
+	// Color The category's color, or empty.
+	Color string `json:"color"`
+
+	// CostFils What they cost; missing when the item had no cost for some of these sales.
+	CostFils        *int64 `json:"costFils,omitempty"`
+	GrossBeforeFils int64  `json:"grossBeforeFils"`
+	GrossFils       int64  `json:"grossFils"`
+	ItemId          string `json:"itemId"`
+
+	// Name The name it last sold under.
+	Name string `json:"name"`
+
+	// Orders Orders it was in.
+	Orders int `json:"orders"`
+	Qty    int `json:"qty"`
+
+	// QtyBefore How many sold in the days before, as long a stretch.
+	QtyBefore int `json:"qtyBefore"`
+}
+
+// ItemsReport What sold between two business dates, item by item. `beforeFrom` to
+// `beforeTo` are as many days just before, which the items are compared
+// with.
+type ItemsReport struct {
+	// BeforeFrom A date in the shop's own time, YYYY-MM-DD.
+	BeforeFrom LocalDate `json:"beforeFrom"`
+
+	// BeforeTo A date in the shop's own time, YYYY-MM-DD.
+	BeforeTo LocalDate `json:"beforeTo"`
+
+	// From A date in the shop's own time, YYYY-MM-DD.
+	From LocalDate `json:"from"`
+
+	// Items What sold, most taken first.
+	Items []ItemStats `json:"items"`
+
+	// NotSold Items on the menu that didn't sell on these dates, in menu order.
+	NotSold []MenuItemRef `json:"notSold"`
+
+	// Options Options chosen, by group, the most chosen first.
+	Options []OptionSales `json:"options"`
+
+	// Orders Completed orders.
+	Orders int `json:"orders"`
+
+	// Pairs Two items in the same order, the most often first; at most 20, each in 2 orders or more.
+	Pairs []ItemPair `json:"pairs"`
+
+	// To A date in the shop's own time, YYYY-MM-DD.
+	To LocalDate `json:"to"`
+}
+
 // LocalDate A date in the shop's own time, YYYY-MM-DD.
 type LocalDate = string
 
@@ -599,6 +676,14 @@ type Me struct {
 	Organization Organization `json:"organization"`
 	Shops        []Shop       `json:"shops"`
 	User         User         `json:"user"`
+}
+
+// MenuItemRef defines model for MenuItemRef.
+type MenuItemRef struct {
+	Category string             `json:"category"`
+	Color    string             `json:"color"`
+	ItemId   openapi_types.UUID `json:"itemId"`
+	Name     string             `json:"name"`
 }
 
 // Modifier defines model for Modifier.
@@ -678,6 +763,17 @@ type ModifierRecipe struct {
 type Move struct {
 	// Position The new place, from 0. Past the end means last.
 	Position int `json:"position"`
+}
+
+// OptionSales defines model for OptionSales.
+type OptionSales struct {
+	// ExtraFils What it added to their price.
+	ExtraFils int64  `json:"extraFils"`
+	Group     string `json:"group"`
+	Name      string `json:"name"`
+
+	// Qty Items sold with it.
+	Qty int `json:"qty"`
 }
 
 // OrderEvent defines model for OrderEvent.
@@ -1123,6 +1219,11 @@ type SalesReport struct {
 	// To A date in the shop's own time, YYYY-MM-DD.
 	To     LocalDate   `json:"to"`
 	Totals SalesTotals `json:"totals"`
+
+	// WeekHours Sales by weekday and hour of the clock, only where there were any.
+	// The weekday is the business date's, so a sale after midnight counts
+	// on the day the till had open.
+	WeekHours []WeekHourSales `json:"weekHours"`
 }
 
 // SalesTotals defines model for SalesTotals.
@@ -1255,10 +1356,20 @@ type StaffRole string
 
 // StaffSales defines model for StaffSales.
 type StaffSales struct {
-	GrossFils int64              `json:"grossFils"`
-	Name      string             `json:"name"`
-	Orders    int                `json:"orders"`
-	StaffId   openapi_types.UUID `json:"staffId"`
+	GrossFils int64  `json:"grossFils"`
+	Name      string `json:"name"`
+
+	// Orders Completed orders this person took.
+	Orders int `json:"orders"`
+
+	// Refunds Refunds this person gave, whoever approved them.
+	Refunds     int                `json:"refunds"`
+	RefundsFils int64              `json:"refundsFils"`
+	StaffId     openapi_types.UUID `json:"staffId"`
+
+	// Voids Orders this person voided, test orders left out.
+	Voids     int   `json:"voids"`
+	VoidsFils int64 `json:"voidsFils"`
 }
 
 // Supplier defines model for Supplier.
@@ -1457,11 +1568,30 @@ type VatStatus struct {
 	VoluntaryFils int64 `json:"voluntaryFils"`
 }
 
+// WeekHourSales defines model for WeekHourSales.
+type WeekHourSales struct {
+	GrossFils int64 `json:"grossFils"`
+	Hour      int   `json:"hour"`
+	Orders    int   `json:"orders"`
+
+	// Weekday 1 is Monday, 7 is Sunday.
+	Weekday int `json:"weekday"`
+}
+
 // ID defines model for ID.
 type ID = openapi_types.UUID
 
 // ListPurchasesParams defines parameters for ListPurchases.
 type ListPurchasesParams struct {
+	From LocalDate `form:"from" json:"from"`
+	To   LocalDate `form:"to" json:"to"`
+
+	// ShopId One shop. Without it, every shop of the organization.
+	ShopId *openapi_types.UUID `form:"shopId,omitempty" json:"shopId,omitempty"`
+}
+
+// GetItemsReportParams defines parameters for GetItemsReport.
+type GetItemsReportParams struct {
 	From LocalDate `form:"from" json:"from"`
 	To   LocalDate `form:"to" json:"to"`
 

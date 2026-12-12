@@ -269,6 +269,14 @@ See [docs/phase3.md](docs/phase3.md).
       the recipes. Sharper once there are stock counts (Phase 5).
 
 ### Phase 4: Statistics (about 1–2 weeks)
+**Status (2026-12-12):** done but for the summary by WhatsApp or email, put
+off. Sales has tabs: Overview (sales or profit by day, against the days
+before), Items (each item placed by how well it sells and its margin within
+its category, sales below cost, categories, what sold against the days
+before, what sold together, options chosen, what didn't sell), Busy times
+(weekday by hour), Cash, and Staff and tills (with refunds and voids per
+person). See "Sales, in tabs" in [docs/design.md](docs/design.md).
+
 Sales by day, hour, item and category; margin per item and per day; best and worst sellers; low-margin warnings; optional daily or weekly summary by WhatsApp or email.
 
 ### Before going live

@@ -100,7 +100,7 @@ func TestDemoSales(t *testing.T) {
 		t.Fatal(err)
 	}
 	if rep.Totals.Orders < 500 || rep.Totals.NetFils <= 0 || rep.Totals.CashFils == 0 || rep.Totals.CardFils == 0 ||
-		len(rep.Tills) != 2 || len(rep.Staff) != 1 || len(rep.Items) == 0 {
+		len(rep.Tills) != 2 || len(rep.Staff) == 0 || rep.Staff[0].Orders != rep.Totals.Orders || len(rep.Items) == 0 {
 		t.Errorf("totals %+v, %d tills, %d staff", rep.Totals, len(rep.Tills), len(rep.Staff))
 	}
 	if rep.Totals.CostFils <= 0 || rep.Totals.ProfitFils <= 0 || rep.Totals.UncostedFils <= 0 ||

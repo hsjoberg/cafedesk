@@ -574,6 +574,42 @@ paths:
         "400":
           $ref: "#/components/responses/Error"
 
+  /v1/admin/reports/items:
+    get:
+      operationId: getItemsReport
+      summary: |
+        What sold between two business dates, both included, item by item:
+        against the days before, what didn't sell, what sold together, and
+        the options chosen.
+      parameters:
+        - name: from
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/LocalDate"
+        - name: to
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/LocalDate"
+        - name: shopId
+          in: query
+          description: One shop. Without it, every shop of the organization.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The report.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ItemsReport"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+
   /v1/admin/reports/usage:
     get:
       operationId: getUsage
@@ -1565,7 +1601,7 @@ components:
       description: A date in the shop's own time, YYYY-MM-DD.
     SalesReport:
       type: object
-      required: [from, to, totals, days, hours, items, tills, staff, closes, cashMovements]
+      required: [from, to, totals, days, hours, items, tills, staff, closes, cashMovements, weekHours]
       properties:
         from:
           $ref: "#/components/schemas/LocalDate"
@@ -1606,6 +1642,32 @@ components:
           description: Cash put into or taken out of the tills' drawers, latest first.
           items:
             $ref: "#/components/schemas/CashMovement"
+        weekHours:
+          type: array
+          description: |
+            Sales by weekday and hour of the clock, only where there were any.
+            The weekday is the business date's, so a sale after midnight counts
+            on the day the till had open.
+          items:
+            $ref: "#/components/schemas/WeekHourSales"
+    WeekHourSales:
+      type: object
+      required: [weekday, hour, orders, grossFils]
+      properties:
+        weekday:
+          type: integer
+          minimum: 1
+          maximum: 7
+          description: 1 is Monday, 7 is Sunday.
+        hour:
+          type: integer
+          minimum: 0
+          maximum: 23
+        orders:
+          type: integer
+        grossFils:
+          type: integer
+          format: int64
     SalesTotals:
       type: object
       required: [orders, grossFils, cashFils, cardFils, refunds, refundsFils, refundsCashFils, voids, voidsFils, netFils,
@@ -1656,7 +1718,7 @@ components:
           description: Sales of items without a cost, left out of the profit.
     DaySales:
       type: object
-      required: [date, orders, grossFils, refundsFils, netFils]
+      required: [date, orders, grossFils, refundsFils, netFils, profitFils, uncostedFils]
       properties:
         date:
           $ref: "#/components/schemas/LocalDate"
@@ -1671,6 +1733,14 @@ components:
         netFils:
           type: integer
           format: int64
+        profitFils:
+          type: integer
+          format: int64
+          description: As the totals' profit, for this day.
+        uncostedFils:
+          type: integer
+          format: int64
+          description: Sales of items without a cost this day, left out of its profit.
     HourSales:
       type: object
       required: [hour, orders, grossFils]
@@ -1726,7 +1796,7 @@ components:
           format: int64
     StaffSales:
       type: object
-      required: [staffId, name, orders, grossFils]
+      required: [staffId, name, orders, grossFils, refunds, refundsFils, voids, voidsFils]
       properties:
         staffId:
           type: string
@@ -1735,9 +1805,141 @@ components:
           type: string
         orders:
           type: integer
+          description: Completed orders this person took.
         grossFils:
           type: integer
           format: int64
+        refunds:
+          type: integer
+          description: Refunds this person gave, whoever approved them.
+        refundsFils:
+          type: integer
+          format: int64
+        voids:
+          type: integer
+          description: Orders this person voided, test orders left out.
+        voidsFils:
+          type: integer
+          format: int64
+    ItemsReport:
+      type: object
+      description: |
+        What sold between two business dates, item by item. `beforeFrom` to
+        `beforeTo` are as many days just before, which the items are compared
+        with.
+      required: [from, to, beforeFrom, beforeTo, orders, items, notSold, pairs, options]
+      properties:
+        from:
+          $ref: "#/components/schemas/LocalDate"
+        to:
+          $ref: "#/components/schemas/LocalDate"
+        beforeFrom:
+          $ref: "#/components/schemas/LocalDate"
+        beforeTo:
+          $ref: "#/components/schemas/LocalDate"
+        orders:
+          type: integer
+          description: Completed orders.
+        items:
+          type: array
+          description: What sold, most taken first.
+          items:
+            $ref: "#/components/schemas/ItemStats"
+        notSold:
+          type: array
+          description: Items on the menu that didn't sell on these dates, in menu order.
+          items:
+            $ref: "#/components/schemas/MenuItemRef"
+        pairs:
+          type: array
+          description: Two items in the same order, the most often first; at most 20, each in 2 orders or more.
+          items:
+            $ref: "#/components/schemas/ItemPair"
+        options:
+          type: array
+          description: Options chosen, by group, the most chosen first.
+          items:
+            $ref: "#/components/schemas/OptionSales"
+    ItemStats:
+      type: object
+      required: [itemId, name, category, color, qty, orders, grossFils, qtyBefore, grossBeforeFils]
+      properties:
+        itemId:
+          type: string
+        name:
+          type: string
+          description: The name it last sold under.
+        categoryId:
+          type: string
+          format: uuid
+          description: Its category on today's menu; missing for an item no longer on it.
+        category:
+          type: string
+          description: The category's name, or empty.
+        color:
+          type: string
+          description: The category's color, or empty.
+        qty:
+          type: integer
+        orders:
+          type: integer
+          description: Orders it was in.
+        grossFils:
+          type: integer
+          format: int64
+        costFils:
+          type: integer
+          format: int64
+          description: What they cost; missing when the item had no cost for some of these sales.
+        qtyBefore:
+          type: integer
+          description: How many sold in the days before, as long a stretch.
+        grossBeforeFils:
+          type: integer
+          format: int64
+    MenuItemRef:
+      type: object
+      required: [itemId, name, category, color]
+      properties:
+        itemId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        category:
+          type: string
+        color:
+          type: string
+    ItemPair:
+      type: object
+      required: [a, aName, b, bName, orders]
+      properties:
+        a:
+          type: string
+        aName:
+          type: string
+        b:
+          type: string
+        bName:
+          type: string
+        orders:
+          type: integer
+          description: Orders with both.
+    OptionSales:
+      type: object
+      required: [group, name, qty, extraFils]
+      properties:
+        group:
+          type: string
+        name:
+          type: string
+        qty:
+          type: integer
+          description: Items sold with it.
+        extraFils:
+          type: integer
+          format: int64
+          description: What it added to their price.
     DayClose:
       type: object
       required: [id, date, terminalCode, terminalName, openedAt, openedByName, floatFils, cashSalesFils, cashRefundsFils,

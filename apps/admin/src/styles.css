@@ -224,7 +224,8 @@ h3 {
 .nav a:hover {
   background: var(--tile-pressed);
 }
-.nav a[aria-current="page"] {
+.nav a[aria-current="page"],
+.nav a.active {
   background: var(--tile);
   box-shadow: inset 0 -4px 0 var(--ink);
 }
@@ -1472,4 +1473,254 @@ fieldset.bare {
   font-weight: 400;
   text-decoration: underline dashed var(--rule);
   text-underline-offset: 4px;
+}
+
+/* Sales tabs: the till's category tabs, beside the page's title. The
+   dates under them apply to every tab. */
+.sub-tabs {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  min-width: 0;
+}
+.sub-tabs .tab {
+  height: 48px;
+  color: inherit;
+  text-decoration: none;
+  --band: var(--ink);
+}
+.sub-tabs .tab[aria-current="page"],
+.sub-tabs .tab.active {
+  background: var(--tile);
+  box-shadow: inset 0 -4px 0 var(--band);
+}
+.sub-tabs .short {
+  font-size: var(--fs-meta);
+}
+.slip .compare {
+  margin-top: 2px;
+}
+.report > .notice {
+  margin: 0;
+}
+.notice.stack {
+  display: grid;
+  gap: 6px;
+}
+.below-cost {
+  margin: 0;
+  padding-left: 20px;
+}
+
+/* A name with its category's swatch, as on the till's tabs. */
+.with-swatch {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.with-swatch .swatch {
+  transform: translateY(-1px);
+}
+
+/* Sortable headings: the heading is the button. */
+.sortable thead th {
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+.sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.sort:hover {
+  color: var(--ink);
+}
+th[aria-sort] .sort {
+  color: var(--ink);
+  font-weight: 500;
+}
+.sort-mark {
+  display: inline-block;
+  width: 10px;
+}
+.table .group-row th {
+  padding-top: 16px;
+  font-size: var(--fs-meta);
+  color: var(--ink-muted);
+  font-weight: 500;
+  border-bottom-color: var(--rule);
+}
+
+/* How each item does: the menu sorted onto a board of four. The one to act
+   on carries the ink rule. */
+.board {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.quadrant {
+  background: var(--paper);
+  border-radius: 4px;
+  padding: 14px 16px 16px;
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  border-left: 4px solid transparent;
+}
+.quadrant.act {
+  border-left-color: var(--ink);
+}
+.quadrant h3 {
+  font-size: var(--fs-body);
+  font-weight: 500;
+  margin: 0;
+}
+.quadrant .meta {
+  margin: 0 0 4px;
+}
+.quadrant ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+.quadrant li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 0;
+  border-top: 1px solid var(--tile-pressed);
+}
+.quadrant li:first-child {
+  border-top: 0;
+}
+.quadrant .swatch {
+  transform: translateY(-1px);
+}
+.q-name {
+  flex: 1;
+  min-width: 0;
+}
+.q-figures {
+  font-size: var(--fs-meta);
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.quadrant .none {
+  color: var(--ink-muted);
+  margin: 0;
+}
+
+.not-sold {
+  display: grid;
+  gap: 12px;
+}
+.not-sold h3 {
+  font-size: var(--fs-meta);
+  font-weight: 500;
+  color: var(--ink-muted);
+  margin: 0 0 2px;
+}
+.not-sold p {
+  margin: 0;
+  max-width: 75ch;
+}
+
+/* Busy times: each weekday hour by hour, one hue from light to dark, as
+   the chart's cardamom. No orders is the panel's own pressed tile. */
+.week,
+.heat-key {
+  --heat-0: var(--tile-pressed);
+  --heat-1: #cfe5d7;
+  --heat-2: #9ccbaf;
+  --heat-3: #5faa82;
+  --heat-4: #1e7b57;
+  --heat-5: #155c41;
+}
+.week {
+  display: grid;
+  grid-template-columns: max-content repeat(var(--cols), minmax(0, 1fr));
+  gap: 3px;
+  align-items: center;
+}
+.week-day {
+  font-size: var(--fs-meta);
+  color: var(--ink-muted);
+  padding-right: 8px;
+}
+.week-hour {
+  font-size: 13px;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: visible;
+  padding-top: 4px;
+}
+.heat {
+  display: block;
+  height: 28px;
+  border-radius: 3px;
+  background: var(--heat-0);
+}
+.heat-1 { background: var(--heat-1); }
+.heat-2 { background: var(--heat-2); }
+.heat-3 { background: var(--heat-3); }
+.heat-4 { background: var(--heat-4); }
+.heat-5 { background: var(--heat-5); }
+.week .heat.on {
+  box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--ink);
+  position: relative;
+}
+.readout {
+  margin: 0;
+  min-height: 1.5em;
+  font-weight: 500;
+}
+.heat-key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--fs-meta);
+  color: var(--ink-muted);
+}
+.heat-key .heat {
+  width: 22px;
+  height: 14px;
+}
+.heat-key > span:not(.heat) {
+  margin: 0 4px;
+}
+.heat-key .gap {
+  margin-left: 16px;
+}
+.week-table th,
+.week-table td {
+  padding-left: 6px;
+  padding-right: 6px;
+}
+
+@media (max-width: 899px) {
+  .wall-head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .sub-tabs {
+    margin: 0 -16px;
+    padding: 0 16px;
+  }
+  .board {
+    grid-template-columns: 1fr;
+  }
+  .heat {
+    height: 22px;
+  }
 }
