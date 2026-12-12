@@ -412,6 +412,9 @@ type DayClose struct {
 
 // DaySales defines model for DaySales.
 type DaySales struct {
+	// CostFils What this day's sales with a known cost cost.
+	CostFils int64 `json:"costFils"`
+
 	// Date A date in the shop's own time, YYYY-MM-DD.
 	Date      LocalDate `json:"date"`
 	GrossFils int64     `json:"grossFils"`

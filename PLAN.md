@@ -275,7 +275,8 @@ before), Items (each item placed by how well it sells and its margin within
 its category, sales below cost, categories, what sold against the days
 before, what sold together, options chosen, what didn't sell), Busy times
 (weekday by hour), Cash, and Staff and tills (with refunds and voids per
-person). See "Sales, in tabs" in [docs/design.md](docs/design.md).
+person). Overview groups by days, weeks or months, with a table month by
+month and a "Last 12 months" preset, for the trajectory. See "Sales, in tabs" in [docs/design.md](docs/design.md).
 
 Sales by day, hour, item and category; margin per item and per day; best and worst sellers; low-margin warnings; optional daily or weekly summary by WhatsApp or email.
 

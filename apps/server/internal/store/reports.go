@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"sort"
 	"time"
 
 	"cafedesk/apps/server/internal/api"
@@ -107,44 +108,21 @@ func (s *Store) SalesReport(ctx context.Context, orgID uuid.UUID, from, to time.
 			return err
 		}
 
-		rows, err = tx.Query(ctx, costedLines+` SELECT item_id, (array_agg(name ORDER BY created_at DESC))[1],
-				SUM(qty)::int, SUM(line_total_fils)::bigint,
-				CASE WHEN bool_and(cost IS NOT NULL) THEN SUM(cost)::bigint END
-			FROM costed GROUP BY item_id ORDER BY 4 DESC, 3 DESC, 2`, args...)
-		if err != nil {
-			return err
-		}
-		rep.Items, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (api.ItemSales, error) {
-			var it api.ItemSales
-			err := r.Scan(&it.ItemId, &it.Name, &it.Qty, &it.GrossFils, &it.CostFils)
-			return it, err
-		})
-		if err != nil {
-			return err
-		}
-
-		// Profit: the sales with a cost, less their refunds, less the cost.
-		var costedSales, costedRefunds int64
-		if err := tx.QueryRow(ctx, costedLines+` SELECT
-				COALESCE(SUM(cost), 0)::bigint,
-				COALESCE(SUM(line_total_fils) FILTER (WHERE cost IS NOT NULL), 0)::bigint,
-				COALESCE(SUM(line_total_fils) FILTER (WHERE cost IS NULL), 0)::bigint,
-				COALESCE((SELECT SUM(rl.amount_fils) FROM refund_lines rl JOIN costed c ON c.id = rl.order_line_id
-					WHERE c.cost IS NOT NULL), 0)::bigint
-			FROM costed`, args...).Scan(&t.CostFils, &costedSales, &t.UncostedFils, &costedRefunds); err != nil {
-			return err
-		}
-		t.ProfitFils = costedSales - costedRefunds - t.CostFils
-
-		// Each day's profit, refunds counted on the day of the sale they
-		// refund, so the days add up to the totals.
-		rows, err = tx.Query(ctx, costedLines+` SELECT c.date::text,
-				COALESCE(SUM(c.line_total_fils - c.cost - COALESCE(r.amount, 0)) FILTER (WHERE c.cost IS NOT NULL), 0)::bigint,
-				COALESCE(SUM(c.line_total_fils) FILTER (WHERE c.cost IS NULL), 0)::bigint
+		// What sold, its cost and its profit, in one pass over the lines (it
+		// is the slow part), by day and item: added up below into the
+		// items, the totals and each day. A refund counts on the day of the
+		// sale it refunds, so the days add up to the totals. Profit is the
+		// sales with a cost, less their refunds, less the cost.
+		rows, err = tx.Query(ctx, costedLines+` SELECT c.date::text, c.item_id,
+				(array_agg(c.name ORDER BY c.created_at DESC))[1], MAX(c.created_at),
+				SUM(c.qty)::int, SUM(c.line_total_fils)::bigint, bool_and(c.cost IS NOT NULL),
+				COALESCE(SUM(c.cost), 0)::bigint,
+				COALESCE(SUM(c.line_total_fils) FILTER (WHERE c.cost IS NOT NULL), 0)::bigint,
+				COALESCE(SUM(r.amount) FILTER (WHERE c.cost IS NOT NULL), 0)::bigint
 			FROM costed c
 			LEFT JOIN (SELECT rl.order_line_id, SUM(rl.amount_fils) AS amount FROM refund_lines rl
 				WHERE rl.order_line_id IN (SELECT id FROM costed) GROUP BY 1) r ON r.order_line_id = c.id
-			GROUP BY c.date`, args...)
+			GROUP BY 1, 2`, args...)
 		if err != nil {
 			return err
 		}
@@ -152,19 +130,66 @@ func (s *Store) SalesReport(ctx context.Context, orgID uuid.UUID, from, to time.
 		for i := range rep.Days {
 			byDate[rep.Days[i].Date] = &rep.Days[i]
 		}
+		type item struct {
+			api.ItemSales
+			last     time.Time
+			cost     int64
+			allKnown bool
+		}
+		items := map[string]*item{}
+		var costedSales, costedRefunds int64
 		for rows.Next() {
-			var date string
-			var profit, uncosted int64
-			if err := rows.Scan(&date, &profit, &uncosted); err != nil {
+			var date, itemID, name string
+			var last time.Time
+			var qty int
+			var gross, cost, costedGross, refunded int64
+			var known bool
+			if err := rows.Scan(&date, &itemID, &name, &last, &qty, &gross, &known, &cost, &costedGross, &refunded); err != nil {
 				return err
 			}
+			it := items[itemID]
+			if it == nil {
+				it = &item{ItemSales: api.ItemSales{ItemId: itemID}, allKnown: true}
+				items[itemID] = it
+			}
+			if last.After(it.last) {
+				it.last, it.Name = last, name
+			}
+			it.Qty += qty
+			it.GrossFils += gross
+			it.cost += cost
+			it.allKnown = it.allKnown && known
+			t.CostFils += cost
+			t.UncostedFils += gross - costedGross
+			costedSales += costedGross
+			costedRefunds += refunded
 			if d := byDate[date]; d != nil {
-				d.ProfitFils, d.UncostedFils = profit, uncosted
+				d.CostFils += cost
+				d.ProfitFils += costedGross - refunded - cost
+				d.UncostedFils += gross - costedGross
 			}
 		}
 		if err := rows.Err(); err != nil {
 			return err
 		}
+		t.ProfitFils = costedSales - costedRefunds - t.CostFils
+		for _, it := range items {
+			if it.allKnown {
+				it.CostFils = &it.cost
+			}
+			rep.Items = append(rep.Items, it.ItemSales)
+		}
+		// Most taken first, then most sold, then by name.
+		sort.Slice(rep.Items, func(i, j int) bool {
+			a, b := rep.Items[i], rep.Items[j]
+			if a.GrossFils != b.GrossFils {
+				return a.GrossFils > b.GrossFils
+			}
+			if a.Qty != b.Qty {
+				return a.Qty > b.Qty
+			}
+			return a.Name < b.Name
+		})
 
 		rows, err = tx.Query(ctx, `SELECT extract(isodow FROM d.date)::int, extract(hour FROM x.created_at AT TIME ZONE sh.timezone)::int,
 				COUNT(*), SUM(x.total_fils)::bigint

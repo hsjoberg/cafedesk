@@ -285,7 +285,8 @@ func TestProfit(t *testing.T) {
 	if rep.Totals.CostFils != 180 || rep.Totals.ProfitFils != 400-150-180 || rep.Totals.UncostedFils != 100 {
 		t.Errorf("totals %+v", rep.Totals)
 	}
-	if len(rep.Days) != 1 || rep.Days[0].ProfitFils != rep.Totals.ProfitFils || rep.Days[0].UncostedFils != 100 {
+	if len(rep.Days) != 1 || rep.Days[0].ProfitFils != rep.Totals.ProfitFils || rep.Days[0].CostFils != 180 ||
+		rep.Days[0].UncostedFils != 100 {
 		t.Errorf("the day's profit: %+v", rep.Days)
 	}
 	// Item by item, with the category of today's menu and the options chosen.

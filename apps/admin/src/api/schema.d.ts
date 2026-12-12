@@ -1178,6 +1178,11 @@ export interface components {
             netFils: number;
             /**
              * Format: int64
+             * @description What this day's sales with a known cost cost.
+             */
+            costFils: number;
+            /**
+             * Format: int64
              * @description As the totals' profit, for this day.
              */
             profitFils: number;

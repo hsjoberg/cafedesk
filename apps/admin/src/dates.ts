@@ -76,7 +76,30 @@ export const presets: Preset[] = [
       return [monthStart(end), end];
     },
   },
+  // This month and the eleven before it: a year's trajectory, month by month.
+  { id: "year", label: "Last 12 months", range: (t) => [monthsBefore(t, 11), t] },
 ];
+
+/** The first day of the month n months before a date's. */
+export function monthsBefore(date: string, n: number): string {
+  const d = utc(monthStart(date));
+  d.setUTCMonth(d.getUTCMonth() - n);
+  return ymd(d);
+}
+
+/** "December 2026", or "December" in the year of thisYear. */
+export function monthName(date: string, thisYear?: string): string {
+  return utc(date).toLocaleDateString(undefined, {
+    timeZone: "UTC",
+    month: "long",
+    year: thisYear && date.slice(0, 4) === thisYear.slice(0, 4) ? undefined : "numeric",
+  });
+}
+
+/** "Dec". */
+export function shortMonth(date: string): string {
+  return utc(date).toLocaleDateString(undefined, { timeZone: "UTC", month: "short" });
+}
 
 /** The Monday of a date's week, as weeks run in the UAE. */
 export function weekStart(date: string): string {

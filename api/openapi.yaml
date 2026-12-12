@@ -1718,7 +1718,7 @@ components:
           description: Sales of items without a cost, left out of the profit.
     DaySales:
       type: object
-      required: [date, orders, grossFils, refundsFils, netFils, profitFils, uncostedFils]
+      required: [date, orders, grossFils, refundsFils, netFils, costFils, profitFils, uncostedFils]
       properties:
         date:
           $ref: "#/components/schemas/LocalDate"
@@ -1733,6 +1733,10 @@ components:
         netFils:
           type: integer
           format: int64
+        costFils:
+          type: integer
+          format: int64
+          description: What this day's sales with a known cost cost.
         profitFils:
           type: integer
           format: int64

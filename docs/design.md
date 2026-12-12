@@ -400,6 +400,14 @@ on its tab, so a short count is seen from any tab.
   hover, the hour pointed at; the same numbers are a table one button away.
 - **Profit by day** is a switch on the day chart (Sales, Profit), one
   series at a time, never two axes.
+- **The trajectory, month by month.** The same chart groups by days, weeks
+  or months; a range over two months opens on months, and "Last 12 months"
+  is a preset. A week or month only partly in the dates says so above the
+  chart, as its column undersells it. Under the chart, a range over two
+  months gets a table of its months: orders, sales, sales a day, the change
+  in sales a day against the month before, profit and margin. Sales a day
+  is what makes a month still running comparable. The slip won't compare
+  with days before the shop had sales: it says there were too few.
 - **What sold** sorts by any figure from its headings, and shows each item
   against the days before ("+12%", "New").
 - **Bought together** names each pair and how often: "In 42% of the orders

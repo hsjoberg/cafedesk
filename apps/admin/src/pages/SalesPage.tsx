@@ -118,6 +118,10 @@ export function SalesPage(props: RouteSectionProps) {
     const was = b.totals.netFils;
     const now = r.totals.netFils;
     const span = rangeLabel(b.from, b.to, today());
+    // Days before the shop's first sales, or a shop shut for weeks, would
+    // make any comparison meaningless.
+    const open = (rep: SalesReport) => rep.days.filter((d) => d.orders > 0).length;
+    if (was > 0 && open(b) < open(r) * 0.75) return `${span} had sales on too few days to compare with.`;
     if (was <= 0) return now > 0 ? `Nothing was sold ${oneDay() ? "the same day a week before" : "in the days before"}.` : null;
     const pct = Math.round(((now - was) / was) * 100);
     if (pct === 0) return `The same as ${span}, ${formatAmount(was)}.`;
@@ -182,6 +186,9 @@ export function SalesPage(props: RouteSectionProps) {
           </Show>
 
           <Show when={!tooLong()}>{props.children}</Show>
+          <Show when={!report() && !error() && !tooLong()}>
+            <p class="loading">Adding up the sales.</p>
+          </Show>
         </section>
 
         <aside class="slip-wrap" aria-label="Totals">
