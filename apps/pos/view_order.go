@@ -33,7 +33,12 @@ func twoZones(c *ui.Context, left, right func()) {
 }
 
 func (a *app) orderView(c *ui.Context) {
-	twoZones(c, func() { a.menuWall(c) }, func() { a.receiptStrip(c) })
+	twoZones(c, func() { a.menuWall(c) }, func() {
+		ui.Column(c).Grow(1).Gap(14).Children(func() {
+			a.tillBar(c)
+			a.receiptStrip(c)
+		})
+	})
 }
 
 // menuWall is the left zone: categories, a page of item tiles, and the
@@ -54,13 +59,21 @@ func (a *app) menuWall(c *ui.Context) {
 	})
 }
 
+// topBar is the categories, across the whole menu wall.
 func (a *app) topBar(c *ui.Context) {
 	busy := a.sheet != sheetNone
-	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).Height(56).Gap(6).AlignItems(ui.Center).Children(func() {
 		for _, cat := range a.catalog.Categories {
 			a.categoryTab(c, cat, busy)
 		}
-		ui.Spacer(c)
+	})
+}
+
+// tillBar sits above the receipt: whether the till is sending, the clock,
+// and who is signed in, which opens the till's menu.
+func (a *app) tillBar(c *ui.Context) {
+	busy := a.sheet != sheetNone
+	ui.Row(c).Height(56).Gap(6).AlignItems(ui.Center).Children(func() {
 		switch {
 		case a.paired() && a.sync.err != "":
 			ui.Text(c, "Offline").FontSize(fsMeta).FontWeight(wMedium).TextColor(colChili)
@@ -69,10 +82,11 @@ func (a *app) topBar(c *ui.Context) {
 		case a.sync.rejected != "":
 			ui.Text(c, "Not sending").FontSize(fsMeta).FontWeight(wMedium).TextColor(colChili)
 		}
+		ui.Spacer(c)
 		now := c.Now()
 		ui.Text(c, now.Format("15:04")).FontFeatures("tnum").TextColor(colInkMuted).MarginX(12)
 		c.After(time.Until(now.Truncate(time.Minute).Add(time.Minute)))
-		if button(c, "till-menu", a.staff.Name, btnPlain, busy).MaxWidth(180).Clicked() {
+		if button(c, "till-menu", a.staff.Name, btnPlain, busy).MaxWidth(220).Clicked() {
 			a.sheet = sheetMenu
 		}
 	})
