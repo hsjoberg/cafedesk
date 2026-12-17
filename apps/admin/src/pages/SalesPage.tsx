@@ -13,6 +13,19 @@ const when = (iso: string) =>
 
 /** A till is behind when it hasn't been in touch for this long. */
 const staleAfter = 15 * 60_000;
+/**
+ * What share of the takings was paid one way, against the other: " (38%)".
+ * Rounded so cash and card add up to 100%; a sliver isn't shown as none.
+ */
+function paidShare(part: number, other: number): string {
+  const whole = part + other;
+  if (whole <= 0 || part <= 0) return "";
+  if (other <= 0) return " (100%)";
+  // The smaller side is rounded and the larger gets the rest, so the two add to 100.
+  const small = Math.round((Math.min(part, other) / whole) * 100);
+  if (small <= 0) return part < other ? " (under 1%)" : " (over 99%)";
+  return ` (${part <= other ? small : 100 - small}%)`;
+}
 
 /** What a range is compared with: as many days just before, or for one day the same weekday a week before. */
 function beforeRange(from: string, to: string): [string, string] {
@@ -257,11 +270,11 @@ export function SalesPage(props: RouteSectionProps) {
                 </Show>
                 <dl class="slip-lines">
                   <div>
-                    <dt>Paid in cash</dt>
+                    <dt>Paid in cash{paidShare(r().totals.cashFils, r().totals.cardFils)}</dt>
                     <dd>{formatAmount(r().totals.cashFils)}</dd>
                   </div>
                   <div>
-                    <dt>Paid by card</dt>
+                    <dt>Paid by card{paidShare(r().totals.cardFils, r().totals.cashFils)}</dt>
                     <dd>{formatAmount(r().totals.cardFils)}</dd>
                   </div>
                   <Show when={r().totals.refundsCashFils > 0}>
